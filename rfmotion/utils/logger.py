@@ -7,19 +7,25 @@ from pytorch_lightning.utilities.rank_zero import rank_zero_only
 
 
 def create_logger(cfg, phase='train'):
-    # root dir set by cfg
-    root_output_dir = Path(cfg.FOLDER)
-    # set up logger
-    if not root_output_dir.exists():
-        print('=> creating {}'.format(root_output_dir))
-        root_output_dir.mkdir()
+    # Respect cfg.FOLDER_EXP if explicitly set (e.g. via CLI dotlist override
+    # or programmatic attribute assignment). Otherwise compute as
+    # `cfg.FOLDER / <model> / <NAME>` per original semantics.
+    folder_exp = OmegaConf.select(cfg, "FOLDER_EXP", default=None)
+    if folder_exp:
+        final_output_dir = Path(folder_exp)
+        final_output_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        root_output_dir = Path(cfg.FOLDER)
+        if not root_output_dir.exists():
+            print('=> creating {}'.format(root_output_dir))
+            root_output_dir.mkdir()
 
-    cfg_name = cfg.NAME
-    model = cfg.model.model_type
-    cfg_name = os.path.basename(cfg_name).split('.')[0]
+        cfg_name = cfg.NAME
+        model = cfg.model.model_type
+        cfg_name = os.path.basename(cfg_name).split('.')[0]
 
-    final_output_dir = root_output_dir / model / cfg_name
-    cfg.FOLDER_EXP = str(final_output_dir)
+        final_output_dir = root_output_dir / model / cfg_name
+        cfg.FOLDER_EXP = str(final_output_dir)
 
     time_str = time.strftime('%Y-%m-%d-%H-%M-%S')
 

@@ -152,9 +152,16 @@ def parse_args(phase="train"):
             help="mmm or vertices for skeleton",
         )
 
-    # remove None params, and create a dictionnary
-    params = parser.parse_args()
-    # params = {key: val for key, val in vars(opt).items() if val is not None}
+    # Accept trailing positional KEY=VALUE args as OmegaConf dotlist overrides
+    # (e.g. `FOLDER_EXP=/path TRAIN.END_EPOCH=5`). Validate format up-front so
+    # genuine typos still fail loudly.
+    params, unknown_args = parser.parse_known_args()
+    for ua in unknown_args:
+        if "=" not in ua or ua.startswith("-"):
+            parser.error(
+                f"unrecognized argument: {ua!r} "
+                "(expected KEY=VALUE dotlist for OmegaConf override)"
+            )
     print(params.cfg)
     # update config from files
     cfg_base = OmegaConf.load('./configs/base.yaml')
@@ -162,6 +169,11 @@ def parse_args(phase="train"):
     cfg_model = get_module_config(cfg_exp.model, cfg_exp.model.target)
     cfg_assets = OmegaConf.load(params.cfg_assets)
     cfg = OmegaConf.merge(cfg_exp, cfg_model, cfg_assets)
+    # Apply CLI dotlist override after yaml merge but before argparse overrides
+    # below (argparse keeps priority for --batch_size / --device / --nodebug /
+    # --dir, which are handled in the phase-specific blocks).
+    if unknown_args:
+        cfg = OmegaConf.merge(cfg, OmegaConf.from_dotlist(unknown_args))
 
     if phase in ["train", "test"]:
         cfg.TRAIN.BATCH_SIZE = (params.batch_size
